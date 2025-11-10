@@ -1,0 +1,285 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Jessore Board — Result Checker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .glass { backdrop-filter: blur(10px); background: linear-gradient(180deg, rgba(15,23,42,.65), rgba(2,6,23,.6)); }
+    .chip { padding: 2px 8px; border-radius: 9999px; font-size: 12px; border: 1px solid; }
+    .badge-pass { background-color: rgba(16,185,129,.15); border: 1px solid rgba(16,185,129,.35); color: rgb(52,211,153); }
+    .badge-fail { background-color: rgba(244,63,94,.15); border: 1px solid rgba(244,63,94,.35); color: rgb(248,113,113); }
+    .progress { height: 8px; }
+    body { background: radial-gradient(1200px 600px at 30% -10%, rgba(79,70,229,.25), transparent), linear-gradient(#0f172a,#0b1220); }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100">
+  <header class="sticky top-0 z-20 glass border-b border-slate-800/70">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold">JB</div>
+        <div>
+          <div class="font-semibold leading-tight">Jessore Board — Result Checker</div>
+          <div class="text-xs text-slate-400">Single & batch checks with live updates</div>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-2">
+        <span class="chip border-indigo-700 text-indigo-300">GPA</span>
+        <span class="chip border-emerald-700 text-emerald-300">Batch</span>
+        <span class="chip border-slate-700 text-slate-300">Fast</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-4 space-y-4">
+    <section class="grid md:grid-cols-3 gap-3">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+        <div class="text-sm text-slate-300 mb-1">Single roll</div>
+        <div class="flex gap-2">
+          <input id="roll" type="number" placeholder="e.g., 123456"
+                 class="flex-1 p-2 rounded-lg bg-slate-950 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <button id="btnOne" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500">Check</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 md:col-span-2">
+        <div class="text-sm text-slate-300 mb-1">Many rolls (comma & ranges)</div>
+        <textarea id="bulk" rows="3" placeholder="Examples:
+12345, 12347-12350, 12360"
+          class="w-full p-2 rounded-lg bg-slate-950 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        <div class="mt-2 flex flex-wrap gap-2 items-center">
+          <button id="btnMany" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500">Start Batch</button>
+          <button id="btnCancel" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 hidden">Cancel</button>
+          <button id="btnExport" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500">Export JSON</button>
+          <button id="btnClear" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Clear</button>
+
+          <div class="ml-auto flex items-center gap-2">
+            <input id="search" placeholder="Search…" class="p-2 rounded-lg bg-slate-950 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <select id="filter" class="p-2 rounded-lg bg-slate-950 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="all">All</option>
+              <option value="fail">Fails only</option>
+              <option value="five">GPA = 5.00</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="progressWrap" class="mt-3 hidden">
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span id="progressLabel">Preparing…</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full overflow-hidden">
+            <div id="progressBar" class="progress bg-indigo-600" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/70 border border-slate-800 rounded-2xl">
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="text-slate-300 bg-slate-900/50">
+            <tr>
+              <th class="px-3 py-2 text-left">Roll</th>
+              <th class="px-3 py-2 text-left">Name</th>
+              <th class="px-3 py-2 text-left">GPA</th>
+              <th class="px-3 py-2 text-left">College</th>
+              <th class="px-3 py-2 text-left">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="p-6 text-center text-slate-400">No results yet. Try a single roll or start a batch.</div>
+    </section>
+  </main>
+
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm hidden"></div>
+
+<script>
+  const rollEl = document.getElementById('roll');
+  const btnOne = document.getElementById('btnOne');
+  const bulkEl = document.getElementById('bulk');
+  const btnMany = document.getElementById('btnMany');
+  const btnCancel = document.getElementById('btnCancel');
+  const btnClear = document.getElementById('btnClear');
+  const btnExport = document.getElementById('btnExport');
+  const searchEl = document.getElementById('search');
+  const filterEl = document.getElementById('filter');
+  const rowsEl = document.getElementById('rows');
+  const emptyEl = document.getElementById('empty');
+  const toastEl = document.getElementById('toast');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar = document.getElementById('progressBar');
+  const progressPct = document.getElementById('progressPct');
+  const progressLabel = document.getElementById('progressLabel');
+
+  let store = [];  // {roll, found, fields:{Roll, Name, GPA, College}}
+  let cancelToken = { cancelled: false };
+
+  const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const isFail = (gpa) => (String(gpa).trim().toLowerCase() === 'fail');
+  const isFive = (gpa) => (String(gpa).trim() === '5.00');
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    clearTimeout(window.__t);
+    window.__t = setTimeout(()=>toastEl.classList.add('hidden'), 1500);
+  }
+
+  function gpaBadge(gpa){
+    if (!gpa || gpa === '—') return '<span class="chip border-slate-700 text-slate-300">—</span>';
+    if (isFail(gpa)) return '<span class="chip badge-fail">Fail</span>';
+    return `<span class="chip badge-pass">${esc(gpa)}</span>`;
+  }
+
+  function formatRow(item){
+    const f = item.fields || {};
+    const name = f.Name || "—";
+    const gpa  = f.GPA  || "—";
+    const college = f.College || "—";
+    return `
+      <tr class="hover:bg-slate-900/60">
+        <td class="px-3 py-2 font-medium">${esc(f.Roll || item.roll)}</td>
+        <td class="px-3 py-2">${esc(name)}</td>
+        <td class="px-3 py-2">${gpaBadge(gpa)}</td>
+        <td class="px-3 py-2">${esc(college)}</td>
+        <td class="px-3 py-2">
+          <button class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs"
+                  onclick="copyLine('${esc(f.Roll || item.roll)}','${esc(name)}','${esc(gpa)}','${esc(college)}')">Copy</button>
+        </td>
+      </tr>
+    `;
+  }
+
+  function applyFilter(list){
+    const q = (searchEl.value||"").toLowerCase().trim();
+    const mode = filterEl.value;
+    return list.filter(it => {
+      const f = it.fields || {};
+      const g = (f.GPA || "").trim();
+      if (mode === 'fail' && !isFail(g)) return false;
+      if (mode === 'five' && !isFive(g)) return false;
+      const blob = JSON.stringify(it).toLowerCase();
+      return !q || blob.includes(q);
+    });
+  }
+
+  function render(){
+    const filtered = applyFilter(store);
+    rowsEl.innerHTML = filtered.map(formatRow).join('');
+    emptyEl.classList.toggle('hidden', filtered.length>0);
+  }
+
+  window.copyLine = (roll, name, gpa, college) => {
+    const t = `Roll: ${roll} | ${name} | GPA: ${gpa} | College: ${college}`;
+    navigator.clipboard.writeText(t).then(()=>toast("Copied!"));
+  };
+
+  async function checkOne(){
+    const roll = parseInt(rollEl.value, 10);
+    if(!Number.isInteger(roll)){ toast("Enter a valid roll"); return; }
+    const r = await fetch('/api/check?roll='+encodeURIComponent(roll));
+    const j = await r.json();
+    if(j.ok){
+      store.push(j.data);
+      render();
+      toast(j.data.found ? "Done" : "Not found");
+    }else{
+      toast("Error");
+    }
+  }
+
+  function parseRollsSpec(s){
+    if(!s) return [];
+    const parts = s.split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
+    const set = new Set();
+    for(const p of parts){
+      const m = p.match(/^(\d+)-(\d+)$/);
+      if(m){
+        let a = parseInt(m[1],10), b = parseInt(m[2],10);
+        if(b < a) [a,b] = [b,a];
+        for(let x=a;x<=b;x++) set.add(x);
+      }else if(/^\d+$/.test(p)){
+        set.add(parseInt(p,10));
+      }
+    }
+    return Array.from(set).sort((a,b)=>a-b);
+  }
+
+  async function startBatch(){
+    const spec = bulkEl.value.trim();
+    if(!spec){ toast("Enter rolls or ranges"); return; }
+
+    cancelToken = { cancelled: false };
+    btnMany.classList.add('hidden');
+    btnCancel.classList.remove('hidden');
+    progressWrap.classList.remove('hidden');
+    progressBar.style.width = '0%';
+    progressPct.textContent = '0%';
+    progressLabel.textContent = 'Starting…';
+
+    const rolls = parseRollsSpec(spec);
+    const total = rolls.length;
+    let done = 0;
+
+    progressLabel.textContent = `Checking ${total} roll(s)…`;
+
+    // Limit concurrency for smoothness and to avoid hammering origin
+    const CONCURRENCY = 5;
+    const queue = [...rolls];
+
+    async function worker(){
+      while(queue.length && !cancelToken.cancelled){
+        const rnum = queue.shift();
+        try{
+          const r = await fetch('/api/check?roll=' + encodeURIComponent(rnum));
+          const j = await r.json();
+          if(j.ok){
+            store.push(j.data);
+            render();
+          }
+        }catch{}
+        done++;
+        const pct = total ? Math.floor((done/total)*100) : 0;
+        progressBar.style.width = pct + '%';
+        progressPct.textContent = pct + '%';
+        await new Promise(res=>setTimeout(res, 80)); // tiny pacing
+      }
+    }
+
+    await Promise.all(Array.from({length:CONCURRENCY}, ()=>worker()));
+
+    finishBatch(!cancelToken.cancelled);
+    toast(cancelToken.cancelled ? 'Batch stopped' : 'Batch completed');
+  }
+
+  function cancelBatch(){
+    cancelToken.cancelled = true;
+  }
+
+  function finishBatch(success){
+    btnMany.classList.remove('hidden');
+    btnCancel.classList.add('hidden');
+    progressLabel.textContent = success ? 'Completed' : 'Stopped';
+  }
+
+  btnOne.onclick = checkOne;
+  rollEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter') checkOne(); });
+  btnMany.onclick = startBatch;
+  btnCancel.onclick = cancelBatch;
+
+  btnClear.onclick = () => { store = []; render(); toast("Cleared"); };
+  btnExport.onclick = () => {
+    const blob = new Blob([JSON.stringify(store, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'results.json'; a.click();
+    URL.revokeObjectURL(url);
+  };
+  searchEl.addEventListener('input', render);
+  filterEl.addEventListener('change', render);
+</script>
+</body>
+</html>
