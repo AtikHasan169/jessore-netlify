@@ -1,5 +1,4 @@
 // netlify/functions/check.js
-// Node 18+ has global fetch. No external deps needed.
 
 const BASE_URL = "https://www.jessoreboard.gov.bd/resultjbh25/";
 const POST_URL = "https://www.jessoreboard.gov.bd/resultjbh25/result.php";
@@ -18,25 +17,21 @@ const GPA_TD_INDEX = 21;
 const TD_PATTERN = /<td\b[^>]*>([\s\S]*?)<\/td>/gi;
 const TAG_STRIP = /<[^>]+>/gi;
 
-function stripTags(s) {
-  return String(s).replace(TAG_STRIP, " ").replace(/\s+/g, " ").trim();
-}
+const stripTags = (s) => String(s).replace(TAG_STRIP, " ").replace(/\s+/g, " ").trim();
 
 function getAllTDs(html) {
   const out = [];
   let m;
-  while ((m = TD_PATTERN.exec(html)) !== null) {
-    out.push(stripTags(m[1] ?? ""));
-  }
+  while ((m = TD_PATTERN.exec(html)) !== null) out.push(stripTags(m[1] ?? ""));
   return out;
 }
 
 function normalizeGPA(g) {
   if (!g) return "";
   const s = String(g).trim();
-  if (/^(?i:fail(?:ed)?|f)$/i.test(s)) return "Fail";
+  if (/^(?:fail(?:ed)?|f)$/i.test(s)) return "Fail";
   if (/^\d+(?:\.\d{1,2})?$/.test(s)) {
-    let v = Math.min(5, Math.max(0, parseFloat(s)));
+    const v = Math.min(5, Math.max(0, parseFloat(s)));
     return v.toFixed(2);
   }
   return s;
@@ -45,28 +40,18 @@ function normalizeGPA(g) {
 function shortenCollege(name) {
   if (!name) return "";
   const parts = name.match(/[A-Za-z]+/g) || [];
-  if (!parts.length) return "";
-  return parts.map(w => w[0].toUpperCase()).join(".") + ".";
+  return parts.length ? parts.map(w => w[0].toUpperCase()).join(".") + "." : "";
 }
 
 async function fetchResult(roll) {
-  const result = {
-    roll: String(roll),
-    found: false,
-    fields: { Roll: "", Name: "", GPA: "", College: "" },
-  };
-
+  const result = { roll: String(roll), found: false, fields: { Roll: "", Name: "", GPA: "", College: "" } };
   try {
-    // Warm up (ignore errors)
-    try { await fetch(BASE_URL, { headers: HEADERS, method: "GET" }); } catch {}
+    try { await fetch(BASE_URL, { headers: HEADERS }); } catch {}
 
     const form = new URLSearchParams({ roll: String(roll), regno: "" });
     const r = await fetch(POST_URL, {
       method: "POST",
-      headers: {
-        ...HEADERS,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
       body: form.toString(),
     });
 
@@ -89,33 +74,34 @@ async function fetchResult(roll) {
     }
     return result;
   } catch (e) {
+    console.error("fetchResult error:", e);
     result.error = String(e?.message || e);
     return result;
   }
 }
 
-exports.handler = async (event) => {
+module.exports.handler = async (event) => {
   try {
-    const roll = parseInt((event.queryStringParameters?.roll ?? "").trim(), 10);
+    const rollStr = (event.queryStringParameters?.roll ?? "").trim();
+    const roll = parseInt(rollStr, 10);
     if (!Number.isInteger(roll)) {
-      return {
-        statusCode: 400,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ok: false, error: "missing or invalid roll" }),
-      };
+      return resp(400, { ok: false, error: "missing or invalid roll" });
     }
-
     const data = await fetchResult(roll);
-    return {
-      statusCode: 200,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ok: true, data }),
-    };
+    return resp(200, { ok: true, data });
   } catch (err) {
-    return {
-      statusCode: 500,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ok: false, error: String(err?.message || err) }),
-    };
+    console.error("Handler error:", err);
+    return resp(500, { ok: false, error: String(err?.message || err) });
   }
 };
+
+function resp(statusCode, body) {
+  return {
+    statusCode,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+    body: JSON.stringify(body),
+  };
+}

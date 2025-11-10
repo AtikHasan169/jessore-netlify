@@ -115,7 +115,7 @@
   const progressPct = document.getElementById('progressPct');
   const progressLabel = document.getElementById('progressLabel');
 
-  let store = [];  // {roll, found, fields:{Roll, Name, GPA, College}}
+  let store = [];
   let cancelToken = { cancelled: false };
 
   const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -227,7 +227,6 @@
 
     progressLabel.textContent = `Checking ${total} roll(s)…`;
 
-    // Limit concurrency for smoothness and to avoid hammering origin
     const CONCURRENCY = 5;
     const queue = [...rolls];
 
@@ -237,29 +236,22 @@
         try{
           const r = await fetch('/api/check?roll=' + encodeURIComponent(rnum));
           const j = await r.json();
-          if(j.ok){
-            store.push(j.data);
-            render();
-          }
+          if(j.ok){ store.push(j.data); render(); }
         }catch{}
         done++;
         const pct = total ? Math.floor((done/total)*100) : 0;
         progressBar.style.width = pct + '%';
         progressPct.textContent = pct + '%';
-        await new Promise(res=>setTimeout(res, 80)); // tiny pacing
+        await new Promise(res=>setTimeout(res, 80));
       }
     }
 
     await Promise.all(Array.from({length:CONCURRENCY}, ()=>worker()));
-
     finishBatch(!cancelToken.cancelled);
     toast(cancelToken.cancelled ? 'Batch stopped' : 'Batch completed');
   }
 
-  function cancelBatch(){
-    cancelToken.cancelled = true;
-  }
-
+  function cancelBatch(){ cancelToken.cancelled = true; }
   function finishBatch(success){
     btnMany.classList.remove('hidden');
     btnCancel.classList.add('hidden');
