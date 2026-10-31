@@ -1,7 +1,7 @@
 // netlify/functions/check.js
 
-const BASE_URL = "https://www.jessoreboard.gov.bd/resultjbh25/";
-const POST_URL = "https://www.jessoreboard.gov.bd/resultjbh25/result.php";
+const BASE_URL = "https://www.jessoreboard.gov.bd/resultjbh26/";
+const POST_URL = "https://www.jessoreboard.gov.bd/resultjbh26/result.php";
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
